@@ -1,7 +1,7 @@
 from typing import Literal
 import datetime
 
-from sqlalchemy import BigInteger, VARCHAR, ForeignKey, DateTime, Boolean, Column, Integer, String, Float, func
+from sqlalchemy import BigInteger, VARCHAR, ForeignKey, DateTime, Boolean, Column, Integer, String, Float, Sequence, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship, DeclarativeBase
 from sqlalchemy.ext.asyncio import AsyncAttrs
 
@@ -107,7 +107,10 @@ class PricesTable(Base):
 class ApplicationsTable(Base):
     __tablename__ = 'applications'
 
-    uid_key: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    order_ids = Sequence("stars_application_uid_seq", start=1000)
+    uid_key: Mapped[int] = mapped_column(
+        BigInteger, order_ids, server_default=order_ids.next_value(), primary_key=True
+    )
 
     user_id: Mapped[int] = mapped_column(ForeignKey('users.user_id'))
     receiver: Mapped[str] = mapped_column(VARCHAR)

@@ -1,4 +1,5 @@
 import datetime
+import logging
 from typing import Literal
 
 from sqlalchemy import select, insert, update, column, text, delete, and_, desc
@@ -108,14 +109,6 @@ class DataInteraction():
             )
         return result.fetchall()
 
-    @cached(ttl=300, prefix="applications_list")
-    async def get_applications(self):
-        async with self._sessions() as session:
-            result = await session.scalars(
-                select(ApplicationsTable).order_by(ApplicationsTable.uid_key)
-            )
-        return result.fetchall()
-
     @cached(ttl=300, prefix="application")
     async def get_application(self, uid_key: int):
         async with self._sessions() as session:
@@ -210,7 +203,7 @@ class DataInteraction():
             )
             await session.commit()
 
-    @invalidates("application:{uid_key}", "applications_list", "user_applications:{user_id}")
+    @invalidates("application:{uid_key}", "user_applications:{user_id}")
     async def update_application(self, uid_key: int, status: int, payment: str | None, tx_hash: str | None = None):
         async with self._sessions() as session:
             await session.execute(
@@ -389,31 +382,36 @@ class DataInteraction():
             await session.execute(insert(AdminsTable).values(user_id=user_id, name=name))
             await session.commit()
 
-    @invalidates("applications_list", "user_applications:{user_id}", "receiver_applications:{receiver}")
-    async def add_application(self, user_id: int, receiver: str,
-                              amount: int, rub: int, usdt: float,
-                              buy: Literal['deleted_gift', 'stars', 'premium', 'ton'], count=1) -> ApplicationsTable:
-        applications = await self.get_applications()
-        uid_key = applications[-1].uid_key + count if applications else 1000
-
+    async def add_application(
+        self, user_id: int, receiver: str, amount: int, rub: int, usdt: float,
+        buy: Literal['deleted_gift', 'stars', 'premium', 'ton'],
+    ) -> ApplicationsTable:
         async with self._sessions() as session:
-            try:
-                await session.execute(
-                    insert(ApplicationsTable).values(
-                        uid_key=uid_key,
-                        user_id=user_id,
-                        receiver=receiver,
-                        amount=amount,
-                        rub=rub,
-                        usdt=usdt,
-                        type=buy
-                    )
+            result = await session.scalars(
+                insert(ApplicationsTable)
+                .values(
+                    user_id=user_id,
+                    receiver=receiver,
+                    amount=amount,
+                    rub=rub,
+                    usdt=usdt,
+                    type=buy,
                 )
-                await session.commit()
-            except Exception:
-                return await self.add_application(user_id, receiver, amount, rub, usdt, buy, count + 1)
+                .returning(ApplicationsTable)
+            )
+            application = result.one()
+            await session.commit()
 
-            return await self.get_application(uid_key)
+        if self.cache_manager is not None:
+            try:
+                await self.cache_manager.delete(
+                    f"user_applications:{user_id}",
+                    f"receiver_applications:{receiver}",
+                    f"last_application:{user_id}",
+                )
+            except Exception:
+                logging.getLogger(__name__).exception("Could not invalidate order caches")
+        return application
 
     @invalidates("promos", "promo:{promo}")
     async def add_promo(self, promo: str, limit: int, percent: int):
@@ -462,7 +460,7 @@ class DataInteraction():
             await session.execute(delete(PromosTable).where(PromosTable.id == id))
             await session.commit()
 
-    @invalidates("applications_list", "application:{uid_key}", "user_applications:{user_id}")
+    @invalidates("application:{uid_key}", "user_applications:{user_id}")
     async def del_application(self, uid_key: int):
         app = await self.get_application(uid_key)
         if not app:

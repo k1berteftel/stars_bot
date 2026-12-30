@@ -49,7 +49,7 @@ format = '[{asctime}] #{levelname:8} {filename}:' \
 LOG_FILE = 'errors.log'
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format=format,
     style='{',
     handlers=[
@@ -154,7 +154,7 @@ async def main():
     _register_dialog_error_handlers(dp)
 
     # запуск
-    await bot.delete_webhook(drop_pending_updates=True)
+    await bot.delete_webhook(drop_pending_updates=False)
     setup_dialogs(dp)
 
     logger.info('Bot start polling')
@@ -169,7 +169,23 @@ async def main():
     uvicorn_config = uvicorn.Config(app, host='0.0.0.0', port=8000, log_level="info")  # ssl_keyfile='ssl/key.pem', ssl_certfile='ssl/cert.pem'
     server = uvicorn.Server(uvicorn_config)
 
-    aiogram_task = asyncio.create_task(dp.start_polling(bot, _session=session, _scheduler=scheduler, js=js, cache=cache, cache_manager=cache_manager))
+    if "tasks_concurrency_limit" in inspect.signature(dp.start_polling).parameters:
+        polling_options = {"tasks_concurrency_limit": 16}
+    else:
+        logger.warning("aiogram has no polling concurrency limit; processing updates sequentially")
+        polling_options = {"handle_as_tasks": False}
+
+    aiogram_task = asyncio.create_task(
+        dp.start_polling(
+            bot,
+            _session=session,
+            _scheduler=scheduler,
+            js=js,
+            cache=cache,
+            cache_manager=cache_manager,
+            **polling_options,
+        )
+    )
     uvicorn_task = asyncio.create_task(server.serve())
     consumer_task = asyncio.create_task(start_transfer_consumer(
         nc=nc,
