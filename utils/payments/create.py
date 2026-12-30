@@ -395,7 +395,7 @@ async def get_cardlink_sbp(amount: str, app_id: int, user_id: int, username: str
                 return False
         return {
             'id': data.get('bill_id'),
-            'link_page_url': data.get('link_page_url')
+            'url': data.get('link_page_url')
         }
 
 
@@ -543,6 +543,4 @@ async def testing(amount: float, user_id: int, username: str, app_id: int):
 
 
 
-
-asyncio.run(testing(72, 8005178596, '@Leggit_dev', 8336))
 
