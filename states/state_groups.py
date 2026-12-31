@@ -28,6 +28,12 @@ class GiftsSG(StatesGroup):
     get_receiver = State()
 
 
+class GamesSG(StatesGroup):
+    menu = State()
+    choose_bet = State()
+    play = State()
+
+
 class PaymentSG(StatesGroup):
     menu = State()
     process_payment = State()
