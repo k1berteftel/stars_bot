@@ -149,12 +149,35 @@ async def payment_choose(clb: CallbackQuery, widget: Button, dialog_manager: Dia
         # write_log(f'Заказ номер {app_id} создало платеж на сбп фрикасса\n')
         payment = await get_lava_payment(clb.from_user.id, amount, app_id, f'Оплата заказа {app_id}', 'sbp')
     elif payment_type == 'sbp2':
-        # write_log(f'Заказ номер {app_id} создало платеж на сбп платега\n')
-        if rate == 'stars':
-            payment = await get_cardlink_sbp(amount, app_id, clb.from_user.id, '@' + clb.from_user.username, payment_type='stars', rate=1.3, stars=currency)
-        else:
-            payment = await get_cardlink_sbp(amount, app_id, clb.from_user.id, '@' + clb.from_user.username,
-                                             payment_type='premium', rate=1.3, stars=currency)  # кварги поменять под прем
+        buyer_username = f'@{clb.from_user.username}' if clb.from_user.username else str(clb.from_user.id)
+        gift_name = dialog_manager.dialog_data.get('gift')
+        payment = await get_cardlink_sbp(
+            amount=amount,
+            app_id=app_id,
+            user_id=clb.from_user.id,
+            username=buyer_username,
+            payment_type=rate,
+            currency=currency,
+            gift_name=gift_name
+        )
+        if payment and isinstance(payment, dict) and payment.get('id'):
+            task = asyncio.create_task(
+                wait_for_payment(
+                    payment_id=payment.get('id'),
+                    user_id=clb.from_user.id,
+                    app_id=app_id,
+                    bot=clb.bot,
+                    session=session,
+                    js=js,
+                    currency=currency,
+                    rate=rate,
+                    payment_type='cardlink',
+                )
+            )
+            for active_task in asyncio.all_tasks():
+                if active_task.get_name() == f'process_payment_{clb.from_user.id}':
+                    active_task.cancel()
+            task.set_name(f'process_payment_{clb.from_user.id}')
     elif payment_type == 'crypto':
         payment = await get_oxa_payment_data(usdt)
         task = asyncio.create_task(
@@ -193,6 +216,9 @@ async def payment_choose(clb: CallbackQuery, widget: Button, dialog_manager: Dia
             if active_task.get_name() == f'process_payment_{clb.from_user.id}':
                 active_task.cancel()
         task.set_name(f'process_payment_{clb.from_user.id}')
+    if not payment or not isinstance(payment, dict) or not payment.get('url'):
+        await clb.answer('⚠️ Способ оплаты временно недоступен. Попробуйте другой способ.', show_alert=True)
+        return
     dialog_manager.dialog_data['url'] = payment.get('url')
     dialog_manager.dialog_data['amount'] = amount
     dialog_manager.dialog_data['usdt'] = usdt

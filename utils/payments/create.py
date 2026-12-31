@@ -335,68 +335,113 @@ async def get_lava_payment(user_id: int, amount: float, app_id: int, description
     }
 
 
-async def get_cardlink_sbp(amount: str, app_id: int, user_id: int, username: str, **kwargs):
-    """
-    payment_type=stars,premium
-    stars:rate,stars
-    """
-    payment_type = kwargs.get('payment_type')
+# utils/payments/create.py из 43362d2
+
+async def get_cardlink_sbp(amount: str | float, app_id: int, user_id: int, username: str, **kwargs):
+    payment_type = kwargs.get('payment_type', 'stars')
+    currency = kwargs.get('currency') or kwargs.get('stars', 1)
 
     url = f'https://cardlink.link/api/v1/bill/create'
     headers = {
         'Authorization': f'Bearer {config.cardlink.token}'
     }
+
     if payment_type == 'stars':
+        price = str(kwargs.get('rate')) if kwargs.get('rate') else (str(round(float(amount) / int(currency), 2)) if currency else str(amount))
         item = {
             'name': 'Stars',
             'extra': {
                 'telegram_username': username,
                 'telegram_id': str(user_id)
             },
-            'price': str(kwargs.get('rate')),
+            'price': price,
             'category': 'digital/stars',
-            'quantity': str(kwargs.get('stars'))
+            'quantity': str(currency)
         }
-    else:
+    elif payment_type == 'premium':
         item = {
-            'name': 'Telegram Premium',
+            'name': f'Telegram Premium {currency} мес.',
             'extra': {
                 'telegram_username': username,
                 'telegram_id': str(user_id)
             },
-            'price': str(kwargs.get('rate')),
+            'price': str(amount),
             'category': 'digital/subscription/premium',
-            'quantity': str(kwargs.get('stars'))  # ключи price, category и quantity выше
-            # должны быть адаптированны под покупку tg premium
+            'quantity': '1'
         }
+    elif payment_type == 'deleted_gift':
+        gift = kwargs.get('gift_name', 'Gift')
+        item = {
+            'name': f'Подарок {gift}',
+            'extra': {
+                'telegram_username': username,
+                'telegram_id': str(user_id)
+            },
+            'price': str(amount),
+            'category': 'digital/gift',
+            'quantity': '1'
+        }
+    else:
+        item = {
+            'name': f'TON {currency}',
+            'extra': {
+                'telegram_username': username,
+                'telegram_id': str(user_id)
+            },
+            'price': str(amount),
+            'category': 'digital/currency',
+            'quantity': '1'
+        }
+
     data = {
         'amount': float(amount),
         'shop_id': config.cardlink.shop_id,
         'order_id': f'order-{app_id}',
-        'description': 'Тест платеж',
+        'description': f'Оплата заказа {app_id}',
         'items': [
             item
         ],
         'type': 'normal',
         'currency_in': 'RUB',
-        'payer_email': f'{user_id}@telegram.org'
+        'payer_email': f'{user_id}@telegram.org',
+        'payer_pays_commission': 1
     }
-    async with ClientSession() as session:
-        async with session.post(url, headers=headers, json=data) as res:
-            if res.status != 200:
-                try:
-                    print(await res.json())
-                except Exception:
-                    print(await res.text())
-                print(res.status)
-                return False
-            data = await res.json()
-            if data.get('success') != 'true':
-                return False
-        return {
-            'id': data.get('bill_id'),
-            'url': data.get('link_page_url')
-        }
+    try:
+        async with ClientSession() as session:
+            async with session.post(url, headers=headers, json=data) as res:
+                if res.status != 200:
+                    return False
+                res_data = await res.json()
+                if str(res_data.get('success')).lower() != 'true':
+                    return False
+                return {
+                    'id': res_data.get('bill_id'),
+                    'url': res_data.get('link_page_url'),
+                    'link_page_url': res_data.get('link_page_url')
+                }
+    except Exception:
+        return False
+
+
+async def check_cardlink_payment(bill_id: str) -> bool:
+    url = 'https://cardlink.link/api/v1/bill/status'
+    headers = {
+        'Authorization': f'Bearer {config.cardlink.token}'
+    }
+    params = {
+        'id': bill_id
+    }
+    try:
+        async with ClientSession() as session:
+            async with session.get(url, headers=headers, params=params) as res:
+                if res.status not in [200, 201]:
+                    return False
+                data = await res.json()
+                status = data.get('status') or (data.get('data', {}).get('status') if isinstance(data.get('data'), dict) else None)
+                return status in ['SUCCESS', 'OVERPAID']
+    except Exception:
+        return False
+
 
 
 async def check_p2p_sbp(order_id: str, id: str):

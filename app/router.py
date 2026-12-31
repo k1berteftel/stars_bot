@@ -244,21 +244,50 @@ async def lava_callback(response: Request):
     return "OK"
 
 
+# app/router.py из 43362d2
+
+def check_cardlink_signature(out_sum: str, inv_id: str, check_signature: str) -> bool:
+    token = config.cardlink.token
+    raw_str = f"{out_sum}:{inv_id}:{token}"
+    signature = hashlib.md5(raw_str.encode()).hexdigest().upper()
+    return hmac.compare_digest(signature, (check_signature or "").upper())
+
+
 @router.post('/payments/cardlink')
 async def cardlink_callback(request: Request):
-    form_data = await request.form()
+    try:
+        data = await request.json()
+    except Exception:
+        form_data = await request.form()
+        data = dict(form_data)
+
+    if data.get('Status') not in ['SUCCESS', 'OVERPAID']:
+        return "OK"
+
+    inv_id = str(data.get('InvId', ''))
+    out_sum = str(data.get('OutSum', ''))
+    signature = data.get('SignatureValue')
+
+    if not signature or not check_cardlink_signature(out_sum, inv_id, signature):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Signature is not allowed"
+        )
+
+    try:
+        app_id = int(inv_id.split('-')[-1])
+    except (ValueError, IndexError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid InvId"
+        )
+
     session: DataInteraction = request.app.state.session
     scheduler: AsyncIOScheduler = request.app.state.scheduler
     js: JetStreamContext = request.app.state.js
 
-    #write_log(f'Заказ номер {us_appId} был принят платежным хендлером lava\n')
-
-    if form_data.get('Status') not in ['SUCCESS', 'OVERPAID']:
-        return "OK"
-    app_id = int(form_data.get('InvId').split('-')[-1])
-
     application = await session.get_application(app_id)
-    if application.status in [0, 2, 3]:
+    if not application or application.status in [0, 2, 3]:
         return "OK"
     payment = 'sbp'
     data = {
@@ -268,7 +297,6 @@ async def cardlink_callback(request: Request):
         'payments': payment,
         'app_id': application.uid_key
     }
-    #write_log(f'Заказ номер {us_appId} отправляется в консьюмер\n')
     await send_publisher_data(
         js=js,
         subject=config.consumer.subject,
@@ -279,4 +307,5 @@ async def cardlink_callback(request: Request):
         if task.get_name() == name:
             task.cancel()
     return "OK"
+
 
