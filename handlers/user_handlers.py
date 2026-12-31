@@ -1,9 +1,11 @@
-from aiogram import Router, F, Bot
+from aiogram import F, Router
 from aiogram.filters import CommandStart, CommandObject
-from aiogram.types import Message, CallbackQuery
+from aiogram.enums import ChatType
+from aiogram.types import Message
 from aiogram_dialog import DialogManager, StartMode
 
 from database.action_data_class import DataInteraction
+from keyboards.keyboard import BUY_STARS_TEXT, buy_stars_reply_keyboard
 from states.state_groups import startSG
 
 
@@ -47,7 +49,21 @@ async def start_dialog(msg: Message, dialog_manager: DialogManager, session: Dat
             await msg.bot.delete_message(chat_id=msg.from_user.id, message_id=msg.message_id - 1)
         except Exception:
             ...
+    if msg.chat.type == ChatType.PRIVATE:
+        await msg.answer(
+            "Чтобы открыть покупку звёзд, нажмите кнопку внизу.",
+            reply_markup=buy_stars_reply_keyboard,
+        )
     await dialog_manager.start(state=startSG.start, mode=StartMode.RESET_STACK)
+
+
+@user_router.message(F.chat.type == ChatType.PRIVATE, F.text == BUY_STARS_TEXT)
+async def buy_stars_from_keyboard(msg: Message, dialog_manager: DialogManager):
+    await dialog_manager.start(
+        startSG.pay_menu if msg.from_user.username else startSG.get_username,
+        data={"rate": "stars"},
+        mode=StartMode.RESET_STACK,
+    )
 
 
 #@user_router.message()

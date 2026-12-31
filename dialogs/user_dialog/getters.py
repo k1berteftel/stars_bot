@@ -54,6 +54,18 @@ async def start_getter(event_from_user: User, dialog_manager: DialogManager, **k
     }
 
 
+async def initialize_purchase(data: dict | None, dialog_manager: DialogManager):
+    if data and data.get("rate") == "stars":
+        dialog_manager.dialog_data["rate"] = "stars"
+
+
+async def back_from_username(clb: CallbackQuery, widget: Button, dialog_manager: DialogManager):
+    if clb.from_user.username or dialog_manager.dialog_data.get("username"):
+        await dialog_manager.switch_to(startSG.pay_menu)
+    else:
+        await dialog_manager.switch_to(startSG.start)
+
+
 async def buy_choose(clb: CallbackQuery, widget: Button, dialog_manager: DialogManager):
     dialog_manager.dialog_data.clear()
     rate = clb.data.split('_')[0]

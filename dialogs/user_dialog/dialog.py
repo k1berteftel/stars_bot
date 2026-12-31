@@ -6,6 +6,7 @@ from aiogram_dialog.widgets.input import TextInput
 from aiogram_dialog.widgets.media import DynamicMedia
 
 from dialogs.user_dialog import getters
+from keyboards.keyboard import BUY_STARS_EMOJI_ID, BUY_STARS_TEXT
 
 from states.state_groups import startSG, adminSG, GiftsSG
 
@@ -15,13 +16,13 @@ user_dialog = Dialog(
         Format('<b><tg-emoji emoji-id="5897920748101571572">🌟</tg-emoji> Добро пожаловать!</b>\n\n'
                'Здесь можно приобрести Премиум и Telegram звезды без верификации KYC и дешевле чем в приложении.'
                '\n\n<tg-emoji emoji-id="4985783828892091847">☝️</tg-emoji>Через наш сервис уже куплено:\n<b>{stars} звезд (~{usdt} $)</b>'),
-        Button(Const('Купить звезды'), id='stars_pay_choose', on_click=getters.buy_choose, style=Style(emoji_id="5463289097336405244")),
+        Button(Const(BUY_STARS_TEXT), id='stars_pay_choose', on_click=getters.buy_choose, style=Style(emoji_id=BUY_STARS_EMOJI_ID)),
         Row(
             #Button(Const('TON'), id='ton_pay_choose', on_click=getters.buy_choose, style=Style(emoji_id="")),
             Button(Const('Премиум'), id='premium_pay_choose', on_click=getters.buy_choose, style=Style(emoji_id="6190484269513586305"))
         ),
         Column(
-            Start(Const('Новые подарки'), id='gift_dialog', state=GiftsSG.choose_gift, style=Style(emoji_id="5203996991054432397")),
+            #Start(Const('Новые подарки'), id='gift_dialog', state=GiftsSG.choose_gift, style=Style(emoji_id="5203996991054432397")),
             SwitchTo(Const('Партнерская программа'), id='ref_menu_switcher', state=startSG.ref_menu, style=Style(emoji_id="5377548235709619284")),
             SwitchTo(Const('Профиль'), id='profile_switcher', state=startSG.profile, style=Style(emoji_id="5467730450002746997")),
         ),
@@ -84,7 +85,8 @@ user_dialog = Dialog(
             id='get_username',
             on_success=getters.get_username
         ),
-        SwitchTo(Const('Назад'), id='back_pay_menu', state=startSG.pay_menu, style=Style(emoji_id="5388584622328131561")),
+        Button(Const('Назад'), id='back_pay_menu', on_click=getters.back_from_username,
+               style=Style(emoji_id="5388584622328131561")),
         state=startSG.get_username
     ),
     Window(
@@ -129,4 +131,5 @@ user_dialog = Dialog(
         getter=getters.profile_getter,
         state=startSG.profile
     ),
+    on_start=getters.initialize_purchase,
 )
