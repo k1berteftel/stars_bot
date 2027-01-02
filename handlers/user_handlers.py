@@ -34,8 +34,7 @@ async def start_dialog(msg: Message, dialog_manager: DialogManager, session: Dat
                     await session.add_entry(deeplink.id)
             try:
                 args = int(args)
-                users = [user.user_id for user in await session.get_users()]
-                if args in users:
+                if await session.check_user(args):
                     referral = args
                     await session.add_refs(args)
             except Exception as err:
